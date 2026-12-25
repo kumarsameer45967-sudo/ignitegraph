@@ -1,0 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const cfg=JSON.parse(fs.readFileSync(path.join(root,'site.config.json'),'utf8'));
+const rawOrigin=process.env.SITE_URL||(cfg.useVercelDomain?process.env.VERCEL_PROJECT_PRODUCTION_URL||process.env.VERCEL_URL:null)||cfg.defaultOrigin;
+const normalizeOrigin=s=>{const raw=String(s).trim();const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw new Error('Use a domain origin only for SITE_URL');return u.origin;};
+const origin=normalizeOrigin(rawOrigin);
+const out=path.join(root,'dist');
+fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
+for(const f of cfg.publicFiles)fs.cpSync(path.join(root,f),path.join(out,f),{recursive:true});
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const xml=s=>esc(s).replaceAll("'",'&apos;');
+for(const p of cfg.pages){
+ const file=path.join(out,p.file);
+ let html=fs.readFileSync(file,'utf8');
+ if(cfg.aakashPreviewUrl&&process.env.AAKASH_URL)html=html.replaceAll(cfg.aakashPreviewUrl,normalizeOrigin(process.env.AAKASH_URL));
+ const title=html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]||cfg.name;
+ const description=html.match(/<meta\s+name="description"\s+content="([^"]*)"/i)?.[1]||cfg.name;
+ const pageUrl=origin+p.path;
+ html=html.replace(/\s*<link\s+rel="canonical"[^>]*>/gi,'').replace(/\s*<meta\s+property="og:[^"]+"[^>]*>/gi,'').replace(/\s*<meta\s+name="twitter:card"[^>]*>/gi,'');
+ const tags=['<link rel="canonical" href="'+esc(pageUrl)+'">','<meta property="og:site_name" content="'+esc(cfg.name)+'">','<meta property="og:title" content="'+title.replaceAll('"','&quot;')+'">','<meta property="og:description" content="'+description+'">','<meta property="og:type" content="website">','<meta property="og:url" content="'+esc(pageUrl)+'">','<meta property="og:image" content="'+esc(origin+cfg.shareImage)+'">','<meta name="twitter:card" content="summary_large_image">'];
+ html=html.replace('</head>',tags.join('\n')+'\n</head>');
+ fs.writeFileSync(file,html);
+}
+const sitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+cfg.pages.map(p=>'  <url><loc>'+xml(origin+p.path)+'</loc></url>').join('\n')+'\n</urlset>\n';
+fs.writeFileSync(path.join(out,'sitemap.xml'),sitemap);
+const robots='User-agent: *\n'+(process.env.VERCEL_ENV==='preview'?'Disallow: /\n':'Allow: /\n')+'\nSitemap: '+origin+'/sitemap.xml\n';
+fs.writeFileSync(path.join(out,'robots.txt'),robots);
+console.log('Built '+cfg.name+' for '+origin+' ('+cfg.pages.length+' indexable page(s)).');

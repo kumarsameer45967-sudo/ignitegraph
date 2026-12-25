@@ -1,0 +1,9 @@
+{
+  "name": "Ignitegraph",
+  "defaultOrigin": "https://ignitegraph.in",
+  "useVercelDomain": false,
+  "publicFiles": ["index.html", "styles.css", "app.js", "assets", "work", "pricing", "contact"],
+  "pages": [{"path":"/","file":"index.html"},{"path":"/work/","file":"work/index.html"},{"path":"/pricing/","file":"pricing/index.html"},{"path":"/contact/","file":"contact/index.html"}],
+  "shareImage": "/assets/train-panorama.webp",
+  "aakashPreviewUrl": "https://aakash-garments.musicalmoose2.chatgpt.site"
+}
